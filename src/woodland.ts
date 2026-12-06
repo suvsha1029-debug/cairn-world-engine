@@ -1,10 +1,11 @@
 import type {WorldArrays} from './world';
-import {createPineCards} from './forest';
+import {createTreeModel, species, type Season} from './tree-model';
+export {species, type Season} from './tree-model';
 
 const B = BABYLON;
-export const species = ['Scots pine', 'Silver birch', 'Norway spruce', 'Oak', 'Larch', 'Swiss stone pine'];
-export type Season = 'summer' | 'autumn' | 'late';
-type Plant = {kind:number; x:number; y:number; z:number; height:number; mesh:BABYLON.Mesh; slot:number; matrix:Float32Array; fallen:boolean};
+export type Stand = 'pine' | 'mixed' | readonly number[];
+type Planting = {kind:number; x:number; z:number; height:number; yaw:number};
+type Plant = {kind:number; x:number; y:number; z:number; height:number; mesh:BABYLON.Mesh; slot:number; matrix:Float32Array; pose?:BABYLON.Matrix; manual?:boolean; fallen:boolean};
 
 function randomAt(x:number,z:number,seed:number) {
   let h=Math.imul(Math.round(x*37),73856093)^Math.imul(Math.round(z*37),19349663)^seed;
@@ -12,97 +13,53 @@ function randomAt(x:number,z:number,seed:number) {
   return ((h^(h>>>15))>>>0)/4294967296;
 }
 
-function textureSettings(texture:BABYLON.BaseTexture) {
-  texture.hasAlpha=true;
-  texture.wrapU=texture.wrapV=B.Texture.CLAMP_ADDRESSMODE;
+// Shuffle the exact requested labels onto the deterministic terrain placements.
+function labelsFor(counts:readonly number[],seed:number) {
+  const labels=counts.flatMap((n,i)=>Array<number>(n).fill(i));
+  for(let i=labels.length-1;i>0;i--){
+    const j=Math.floor(randomAt(i,17,seed)*(i+1));
+    [labels[i],labels[j]]=[labels[j],labels[i]];
+  }
+  return labels;
 }
 
-// Build seasonal mipmapped textures once on demand. The mask follows foliage colour
-// so the birch's white bark and the oak's trunk stay visible as their leaves thin.
-function seasonalSheet(scene:BABYLON.Scene, image:HTMLImageElement, season:Season) {
-  const w=1024, h=1024;
-  const texture=new B.DynamicTexture('Woodland '+season,{width:w,height:h},scene,true,B.Texture.TRILINEAR_SAMPLINGMODE);
-  const ctx=texture.getContext();
-  ctx.drawImage(image,0,0,w,h);
-  const pixels=ctx.getImageData(0,0,w,h), data=pixels.data;
-  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-    const i=(y*w+x)*4;
-    if(!data[i+3] || (x>=w/2 && y<h/2)) continue;
-    const r=data[i],g=data[i+1],b=data[i+2];
-    const foliage=Math.min(1,Math.max(0,(g-b-5)/24))*Math.min(1,Math.max(0,(g-r+15)/18));
-    if(!foliage) continue;
-    const oak=y>=h/2 && x<w/2, larch=y>=h/2 && !oak;
-    const lum=.28*r+.58*g+.14*b;
-    const amount=foliage*(season==='late'?1:.89);
-    data[i]=r+(lum*(oak?1.52:1.7)-r)*amount;
-    data[i+1]=g+(lum*(oak?.85:larch?1.16:1.34)-g)*amount;
-    data[i+2]=b+(lum*(oak?.42:.31)-b)*amount;
-    if(season==='late'){
-      const cluster=randomAt(Math.floor(x/4),Math.floor(y/4),41);
-      if(cluster<foliage*(oak?.69:.89)) data[i+3]=0;
-    }
-  }
-  ctx.putImageData(pixels,0,0);
-  textureSettings(texture);
-  texture.update(true);
-  return texture;
-}
-
-export async function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>number) {
-  const image=new Image();
-  image.src='./forest/woodland.png';
-  await image.decode();
-  const summer=new B.Texture(image.src,scene);
-  textureSettings(summer);
-  const sheets=new Map<Season,BABYLON.BaseTexture>([['summer',summer]]);
-  const pine=createPineCards(scene);
-  const templates=[pine];
-  const materials=[pine.material as BABYLON.StandardMaterial];
-  for(let kind=1;kind<=4;kind++){
-    const m=pine.clone(species[kind]+' cards');
-    m.makeGeometryUnique();
-    const material=materials[0].clone(species[kind]+' foliage');
-    material.diffuseTexture=summer;
-    const uv=Float32Array.from(m.getVerticesData(B.VertexBuffer.UVKind)!);
-    const col=(kind-1)%2, row=Math.floor((kind-1)/2);
-    for(let i=0;i<uv.length;i+=2){
-      uv[i]=col*.5+.002+uv[i]*.496;
-      uv[i+1]=(1-row)*.5+.002+uv[i+1]*.496;
-    }
-    m.setVerticesData(B.VertexBuffer.UVKind,uv);
-    m.material=material;
-    m.setEnabled(false);
-    materials.push(material);templates.push(m);
-  }
-  const stone=pine.clone('Swiss stone pine cards');
-  const stoneMaterial=materials[0].clone('stone pine needles');
-  const stoneTexture=new B.Texture('./forest/stone-pine.png',scene);
-  textureSettings(stoneTexture);
-  stoneMaterial.diffuseTexture=stoneTexture;stone.material=stoneMaterial;stone.setEnabled(false);
-  templates.push(stone);materials.push(stoneMaterial);
+export function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>number) {
+  const models=species.map((_,kind)=>createTreeModel(kind,scene));
   const batches:BABYLON.Mesh[]=[];
-  for(let region=0;region<4;region++) for(const template of templates){
-    const mesh=template.clone(template.name+' '+region);
-    mesh.makeGeometryUnique();
-    mesh.isPickable=false; mesh.receiveShadows=true;
-    batches.push(mesh);
+  // Spatial batches keep distant crowns cheaper while nearby trees retain their detail.
+  for(let region=0;region<17;region++)models.forEach((model,kind)=>{
+    batches.push(model.batch(species[kind]+' grove '+region));
+  });
+  const manual:Planting[]=[];
+  let currentSeason:Season='summer',needleTint=.65;
+  let lodX=Infinity,lodZ=Infinity;
+  function updateDetail(eye:BABYLON.Vector3){
+    if(Math.hypot(eye.x-lodX,eye.z-lodZ)<12)return;
+    lodX=eye.x;lodZ=eye.z;
+    for(let region=0;region<16;region++){
+      const dx=Math.max(0,Math.abs(eye.x-(-192+(region%4)*128))-64);
+      const dz=Math.max(0,Math.abs(eye.z-(-192+Math.floor(region/4)*128))-64);
+      const far=dx*dx+dz*dz>48*48;
+      models.forEach((m,k)=>m.detail(batches[region*species.length+k],far));
+    }
   }
   let plants:Plant[]=[], deciduous:Plant[]=[];
   let falling:{plant:Plant; started:number; axis:BABYLON.Vector3; angle:number} | undefined;
   const counts=species.map(()=>0);
-  function populate(model:WorldArrays,seed:number,mixed:boolean) {
+  function populate(model:WorldArrays,seed:number,stand:Stand) {
+    const labels=typeof stand==='string'?undefined:labelsFor(stand,seed);
     const buffers=batches.map(()=>({matrices:[] as number[],colors:[] as number[]}));
     plants=[]; deciduous=[]; falling=undefined; counts.fill(0);
     for(let i=0;i<model.count;i++){
       const j=i*16,matrix=model.trees.slice(j,j+16),x=matrix[12],z=matrix[14];
-      const sample=mixed?randomAt(x,z,seed):0;
-      const kind=sample<.34?0:sample<.54?1:sample<.74?2:sample<.82?3:sample<.94?4:5;
-      const region=(x>=0?1:0)+(z>=0?2:0);
+      const sample=stand==='pine'?0:randomAt(x,z,seed);
+      const kind=labels?.[i] ?? (sample<.34?0:sample<.54?1:sample<.74?2:sample<.82?3:sample<.94?4:5);
+      const region=Math.floor((x+256)/128)+4*Math.floor((z+256)/128);
       const target=buffers[region*species.length+kind];
       const heightScale=[1,.91,1.10,.80,1.04,.77][kind];
       matrix[5]*=heightScale;
       if(kind){
-        const widthScale=heightScale*(kind===5?1.12:1/.66);
+        const widthScale=heightScale;
         for(const n of [0,2,8,10]) matrix[n]*=widthScale;
       }
       counts[kind]++;
@@ -122,16 +79,43 @@ export async function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:num
       mesh.thinInstanceRefreshBoundingInfo(true);
     });
   }
-  function season(value:Season){
-    let texture=sheets.get(value);
-    if(!texture){texture=seasonalSheet(scene,image,value);sheets.set(value,texture);}
-    for(const material of materials.slice(1,5)) material.diffuseTexture=texture as BABYLON.Texture;
+  function appearance(){models.forEach(m=>m.appearance(currentSeason,needleTint));}
+  function season(value:Season){currentSeason=value;appearance();}
+  function tint(value:number){needleTint=value;appearance();}
+
+  function attachPlanting(entry:Planting){
+    const {kind,x,z,height,yaw}=entry, y=ground(x,z);
+    const mesh=batches[16*species.length+kind];
+    const transform=B.Matrix.Compose(new B.Vector3(height,height,height),
+      B.Quaternion.RotationAxis(B.Axis.Y,yaw),new B.Vector3(x,y,z));
+    const plant:Plant={kind,x,y,z,height,mesh,slot:0,matrix:new Float32Array(transform.asArray()),manual:true,fallen:false};
+    plants.push(plant);counts[kind]++;
+    if(kind===1||kind===3||kind===4)deciduous.push(plant);
   }
-  function tint(value:number){
-    for(const i of [0,2,4,5]){
-      materials[i].diffuseColor.set(.68+.36*value,.81+.33*value,.63+.16*value);
-      materials[i].emissiveColor.set(.024*value,.047*value,.013*value);
+  function uploadPlantings(kind:number){
+    const group=plants.filter(p=>p.manual && p.kind===kind);
+    const mesh=batches[16*species.length+kind];
+    mesh.setEnabled(group.length>0);
+    if(group.length){
+      const matrices=new Float32Array(group.length*16);
+      group.forEach((p,i)=>{p.slot=i;matrices.set(p.pose?.asArray()??p.matrix,16*i);});
+      mesh.thinInstanceSetBuffer('matrix',matrices,16,false);
+      mesh.thinInstanceRefreshBoundingInfo(true);
     }
+    lastX=Infinity;
+  }
+  function plant(kind:number,x:number,z:number,height:number){
+    const entry={kind,x,z,height,yaw:randomAt(x,z,kind)*Math.PI*2};
+    manual.push(entry);attachPlanting(entry);uploadPlantings(kind);
+  }
+  function undoPlant(){
+    const entry=manual.pop();
+    if(!entry)return;
+    const index=plants.map(p=>p.manual===true).lastIndexOf(true);
+    const removed=plants.splice(index,1)[0];counts[removed.kind]--;
+    deciduous=deciduous.filter(p=>p!==removed);
+    if(falling?.plant===removed)falling=undefined;
+    uploadPlantings(removed.kind);
   }
   // One bounded particle pool, emitted by nearby trees. Larch needles are narrower
   // than broad leaves. The same texture supplies their tapered silhouette.
@@ -195,11 +179,15 @@ export async function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:num
     local.setTranslationFromFloats(0,0,0);
     const tipped=local.multiply(B.Matrix.RotationAxis(axis,angle*progress*progress));
     tipped.setTranslationFromFloats(plant.x,plant.y,plant.z);
+    plant.pose=tipped;
     plant.mesh.thinInstanceSetMatrixAt(plant.slot,tipped,true);
     if(progress>=1){plant.mesh.thinInstanceRefreshBoundingInfo(true);falling=undefined;return "settled";}
     return true;
   }
-  return {batches,season,tint,updateFall,counts,fellAhead,animateTree,populate(model:WorldArrays,seed:number,mixed:boolean){
-    fall.stop();fall.reset();lastX=Infinity;populate(model,seed,mixed);
+  return {batches,season,tint,updateDetail,updateFall,counts,fellAhead,animateTree,plant,undoPlant,manualCount:()=>manual.length,
+    generatedCounts:()=>counts.map((n,kind)=>n-manual.filter(p=>p.kind===kind).length),populate(model:WorldArrays,seed:number,stand:Stand){
+    fall.stop();fall.reset();lastX=Infinity;populate(model,seed,stand);
+    manual.forEach(attachPlanting);
+    if(manual.length)species.forEach((_,i)=>uploadPlantings(i));
   }};
 }

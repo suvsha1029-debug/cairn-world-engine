@@ -48,13 +48,13 @@ The default stand mixes Scots pine, silver birch, Norway spruce, oak, larch and 
 
 **Sky blue** grades the sky and distant haze. **Painted grass** adjusts the strength of broad colour bands and moving tip highlights. **Windblown grass** toggles the blade layer. **Fell tree ahead** tips a nearby tree away from the camera until it meets the slope. Regenerate or switch stands to restore standing trees. Tree fall uses a terrain-slope approximation.
 
-The mixed-species atlas and Swiss stone pine cutout are generated artwork. The scene represents an artistic mix of woodland species.
+All six species are instanced 3D meshes with tapering trunks, forked limbs, folded leaves or needle sprays, and seasonal vertex colours. Walk around a tree to inspect its branches from different angles.
 
-## Original pine forest experiment
+- **Edit species counts** opens one field per species. Choose **Zero counts** to start empty, enter the desired quantities, then choose **Apply mix**. The six counts may total up to 5,000 generated trees.
+- To plant one tree, choose its species and height, press **Plant one tree**, then click the ground. Drag to look around or press Escape to cancel. **Undo planting** removes the most recent hand-planted tree.
+- Hand-planted trees retain their locations during stand and terrain changes in the current session. The editor samples their new ground elevation when regenerating the landscape.
 
-The forest scene combines a generated Scots pine cutout on three crossed planes per tree, alpha-tested foliage, per-tree colour variation, a scanned forest-floor material, and an elevation-based blue sky gradient. **Needle tint** adjusts the pine material from darker green to sunlit green. **Windblown grass** toggles nearby clumps; their roots follow the terrain and their tips sway in a GPU shader. Grass patches stay anchored to world coordinates as the camera moves. Canopy footprints darken the moss and litter below each tree after regeneration.
-
-The pine cutout is generated artwork. The ground colour and normal maps are Rob Tuytel’s CC0 [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01). The landscape is procedural, with Finnish dry pine woodland as the visual reference. [Tiilikkajärvi National Park](https://www.luontoon.fi/en/destinations/tiilikkajarvi-national-park/nature)
+The ground colour and normal maps are Rob Tuytel’s CC0 [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01). The landscape is procedural, with Finnish dry pine woodland as the visual reference. [Tiilikkajärvi National Park](https://www.luontoon.fi/en/destinations/tiilikkajarvi-national-park/nature)
 
 ## Architecture and measurements
 

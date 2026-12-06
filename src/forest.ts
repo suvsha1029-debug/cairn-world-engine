@@ -1,38 +1,6 @@
 import type {WorldArrays} from './world';
 const B = BABYLON;
 
-// Three intersecting cutout cards hold their silhouette as the viewer walks around a pine.
-export function createPineCards(scene: BABYLON.Scene) {
-  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = [];
-  for (let card = 0; card < 3; card++) {
-    const angle = card * Math.PI / 3;
-    const x = Math.cos(angle) * 0.33, z = Math.sin(angle) * 0.33;
-    const start = positions.length / 3;
-    positions.push(-x, 0, -z, x, 0, z, x, 1, z, -x, 1, -z);
-    // Upward-facing foliage normals keep crossing planes evenly lit from every azimuth.
-    normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
-    indices.push(start, start+1, start+2, start, start+2, start+3);
-  }
-  const mesh = new B.Mesh('Scots pine cards', scene);
-  const data = new B.VertexData();
-  Object.assign(data, {positions, normals, uvs, indices});
-  data.applyToMesh(mesh);
-  const needles = new B.StandardMaterial('pine needles and bark', scene);
-  const cutout = new B.Texture('./forest/scots-pine.png', scene);
-  cutout.hasAlpha = true;
-  cutout.wrapU = cutout.wrapV = B.Texture.CLAMP_ADDRESSMODE;
-  needles.diffuseTexture = cutout;
-  needles.useAlphaFromDiffuseTexture = true;
-  needles.transparencyMode = B.Material.MATERIAL_ALPHATEST;
-  needles.alphaCutOff = 0.33;
-  needles.backFaceCulling = false;
-  needles.specularColor = B.Color3.Black();
-  mesh.material = needles;
-  mesh.setEnabled(false);
-  return mesh;
-}
-
 export function forestFloor(scene: BABYLON.Scene, mesh: BABYLON.Mesh, positions: Float32Array) {
   const uv = new Float32Array(positions.length / 3 * 2);
   for (let i = 0; i < positions.length / 3; i++) {

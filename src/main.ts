@@ -71,11 +71,11 @@ async function start(){
  ctx.fillStyle=gradient;ctx.fillRect(0,0,32,256);skyTex.update();
  skyMat.disableLighting=true;skyMat.emissiveTexture=skyTex;skyMat.backFaceCulling=false;skyMat.disableDepthWrite=true;sky.material=skyMat;
  }
- const terrain=new B.Mesh('terrain',scene);terrain.isPickable=false;terrain.receiveShadows=true;
+ const terrain=new B.Mesh('terrain',scene);terrain.isPickable=forest;terrain.receiveShadows=true;
  const earth=new B.StandardMaterial('alpine-ground',scene);earth.specularColor=B.Color3.Black();earth.backFaceCulling=false;terrain.material=earth;
  const grass = forest ? createGrass(scene,world.ground) : undefined;
  let placedSeed=0;
- const woodland=forest ? await createWoodland(scene,world.ground) : undefined;
+ const woodland=forest ? createWoodland(scene,world.ground) : undefined;
  const patches:BABYLON.Mesh[]=woodland?.batches ?? [];
  if(!woodland){
    const template=conifer(scene);
@@ -100,9 +100,21 @@ async function start(){
  const meter=new B.SceneInstrumentation(scene);
  let model:WorldArrays,first=true,frames=0,triangles=0,calls=0;
  function settings():WorldSettings{return {seed:val('seed'),elevation:val('height'),roughness:val('rough')/100,density:val('trees'),treeHeight:val('tree-height')};}
- function populateStand(){
-   if(!woodland) return;
-   woodland.populate(model,placedSeed,input('stand').value==='mixed');
+ let quotas:number[]|undefined;
+ let planting=false;
+ const countInputs=species.map((name,i)=>{
+   el<HTMLSelectElement>('plant-kind').add(new Option(name,String(i)));
+   const field=document.createElement('input');
+   field.type='number';field.min='0';field.max='5000';field.step='1';field.value='0';
+   const label=document.createElement('label');
+   label.append(name,field);el('mix-fields').append(label);
+   return field;
+ });
+ function refreshTreeCounts(){
+   if(!woodland)return;
+   const total=woodland.counts.reduce((sum,n)=>sum+n,0);
+   el('count').textContent=String(total);
+   el<HTMLButtonElement>('undo-plant').disabled=woodland.manualCount()===0;
    const list=el('species-list');
    list.replaceChildren(...species.flatMap((name,i)=>{
      if(!woodland.counts[i]) return [];
@@ -113,6 +125,38 @@ async function start(){
      return [item];
    }));
  }
+ function populateStand(){
+   if(!woodland)return;
+   const preset=input('stand').value;
+   woodland.populate(model,placedSeed,preset==='custom' && quotas?quotas:preset==='pine'?'pine':'mixed');
+   if(preset!=='custom'){
+     const generated=woodland.generatedCounts();
+     countInputs.forEach((field,i)=>field.value=String(generated[i]));
+   }
+   refreshTreeCounts();
+ }
+ function setPlantMode(on:boolean){
+   planting=on;
+   el('plant-one').setAttribute('aria-pressed',String(on));
+   el('plant-one').textContent=on?'Cancel planting':'Plant one tree';
+   surface.style.cursor=on?'crosshair':'';
+   msg(on?'Click the ground to plant '+species[val('plant-kind')]+'. Esc cancels.':'');
+ }
+ el('plant-one').onclick=()=>setPlantMode(!planting);
+ input('plant-kind').onchange=()=>{if(planting)setPlantMode(true);};
+ el('undo-plant').onclick=()=>{
+   woodland?.undoPlant();refreshTreeCounts();shadow.getShadowMap()?.resetRefreshCounter();
+ };
+ el('clear-mix').onclick=()=>countInputs.forEach(field=>field.value='0');
+ el('apply-mix').onclick=()=>{
+   const counts=countInputs.map(field=>Number(field.value||0));
+   if(counts.some(n=>!Number.isInteger(n)||n<0) || counts.reduce((sum,n)=>sum+n,0)>5000){
+     msg('Choose whole counts totalling up to 5,000 generated trees.');return;
+   }
+   quotas=counts;input('stand').value='custom';
+   input('trees').value=String(counts.reduce((sum,n)=>sum+n,0));input('trees').readOnly=true;
+   setPlantMode(false);generate();clampCam();el('place').textContent='Custom woodland';
+ };
  function generate(){
   const values=settings();
   model=world.generate(values);
@@ -141,7 +185,8 @@ async function start(){
     });
   }
   shadow.getShadowMap()?.resetRefreshCounter();
-  el('count').textContent=String(model.count);el('gen').textContent=model.generationMs.toFixed(1)+' ms';
+  if(!woodland)el('count').textContent=String(model.count);
+  el('gen').textContent=model.generationMs.toFixed(1)+' ms';
   return {ms:model.generationMs,count:model.count};
  }
  generate();
@@ -154,7 +199,7 @@ async function start(){
    if(woodland) msg(woodland.fellAhead(camera.position,camera.getForwardRay().direction));
  };
  input('stand').onchange=()=>{
-   msg('');
+   setPlantMode(false);input('trees').readOnly=false;quotas=undefined;
    populateStand();
    el('place').textContent=input('stand').value==='mixed'?'Mixed woodland':'Scots pine forest';
    shadow.getShadowMap()?.resetRefreshCounter();
@@ -175,10 +220,36 @@ async function start(){
   if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();if(down)pressed.add(e.code);else pressed.delete(e.code);}
  }
  window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>{pressed.delete(e.code);});surface.onblur=()=>pressed.clear();
- let drag:{x:number;y:number}|null=null;
- surface.onpointerdown=e=>{surface.focus();surface.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY};};
- surface.onpointermove=e=>{if(!drag)return;camera.rotation.y+=(e.clientX-drag.x)*.003;camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+(e.clientY-drag.y)*.003));drag={x:e.clientX,y:e.clientY};};
- surface.onlostpointercapture=surface.onpointerup=()=>{drag=null;};
+ let drag:{x:number;y:number;startX:number;startY:number;moved:boolean;pointerId:number}|null=null;
+ surface.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   surface.focus();surface.setPointerCapture(e.pointerId);
+   drag={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false,pointerId:e.pointerId};
+ };
+ surface.onpointermove=e=>{
+   if(!drag||drag.pointerId!==e.pointerId)return;
+   if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>4) drag.moved=true;
+   if(!planting||drag.moved){
+     camera.rotation.y+=(e.clientX-drag.x)*.003;
+     camera.rotation.x=Math.max(-1.48,Math.min(1.48,camera.rotation.x+(e.clientY-drag.y)*.003));
+   }
+   drag.x=e.clientX;drag.y=e.clientY;
+ };
+ surface.onpointerup=e=>{
+   if(!drag||drag.pointerId!==e.pointerId)return;
+   const place=planting&&!drag.moved;
+   drag=null;
+   if(!place||!woodland)return;
+   const rect=surface.getBoundingClientRect();
+   const hit=scene.pick(e.clientX-rect.left,e.clientY-rect.top,m=>m===terrain)?.pickedPoint;
+   if(!hit){msg('Aim at the ground to plant the tree.');return;}
+   const kind=val('plant-kind');
+   woodland.plant(kind,hit.x,hit.z,val('tree-height'));
+   setPlantMode(false);refreshTreeCounts();shadow.getShadowMap()?.resetRefreshCounter();
+   msg(species[kind]+' planted.');
+ };
+ surface.onlostpointercapture=surface.onpointercancel=()=>{drag=null;};
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&planting)setPlantMode(false);});
  function travel(dt:number){
   const v=dt*(walk()?6:27)*(pressed.has('ShiftLeft')?3:1),yaw=camera.rotation.y,p=camera.position;
   const forward=Number(pressed.has('KeyW')||pressed.has('ArrowUp'))-Number(pressed.has('KeyS')||pressed.has('ArrowDown'));
@@ -216,6 +287,7 @@ async function start(){
   if(document.hidden)return;
   if(pressed.size||walk()) travel(Math.min(.08,dt/1000));
   grass?.update(camera.position,placedSeed,now/1000,input('grass').checked,1+sun.direction.x*.10,val('grass-style')/100,season()!=='summer');
+  woodland?.updateDetail(camera.position);
   const treeMotion=woodland?.animateTree(now);
   if(treeMotion) shadow.getShadowMap()?.resetRefreshCounter();
   if(treeMotion==='settled') msg('');
@@ -234,7 +306,7 @@ async function start(){
  });
  window.cairn={backend,regenerate(count){input('trees').value=String(count);return generate();},ready:()=>scene.whenReadyAsync(),frame:()=>frames,
   memory:()=>({wasmBytes:model.positions.buffer.byteLength,jsHeapBytes:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize??null}),
-  stats:()=>({triangles,calls,trees:model.count,width:engine.getRenderWidth(),height:engine.getRenderHeight(),species:woodland?.counts.slice(),camera:[camera.position.x,camera.position.y,camera.position.z],fallback})};
+  stats:()=>({triangles,calls,trees:model.count+(woodland?.manualCount()??0),planted:woodland?.manualCount()??0,width:engine.getRenderWidth(),height:engine.getRenderHeight(),species:woodland?.counts.slice(),camera:[camera.position.x,camera.position.y,camera.position.z],fallback})};
 }
 window.addEventListener('load',()=>start().catch(e=>{msg('Landscape could not start. '+String(e));console.error(e);}),{once:true});
 

@@ -4,3 +4,5 @@
 #fell{margin-top:10px;width:100%;padding:5px 8px;border:1px solid var(--line);background:#eceede;color:var(--pine);font-weight:600}
 
 #species-list{padding:0;margin:6px 0;font-size:12px}#species-list li{display:flex;justify-content:space-between}#species-list span{font-variant-numeric:tabular-nums;color:#536a50}
+
+.tree-actions{display:flex;gap:5px;margin:8px 0}.tree-actions button{flex:1;border:1px solid var(--line);background:#eef0e5;color:var(--pine);padding:5px 3px;font-size:11px}.tree-actions button[aria-pressed=true],#apply-mix{background:var(--pine);color:white}.tree-actions button:disabled{opacity:.52}#mix-fields input{width:64px}
