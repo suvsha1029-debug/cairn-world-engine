@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172c2e"><link rel="icon" href="./mark.svg"><title>Cairn · World editor</title><link rel="stylesheet" href="/src/editor.css"><script defer src="./vendor/babylon.js"></script></head>
+<body><canvas id="landscape" tabindex="0" aria-label="Interactive landscape. Drag to look and use W A S D to move."></canvas>
+<header><div class="brand"><img src="./mark.svg" alt=""><b>Cairn</b><span>World engine</span></div><div class="actions"><a href="./diagnostics.html" target="_blank" rel="noopener">Device check ↗</a><button id="collapse" aria-expanded="true" aria-controls="editor">Hide editor</button></div></header>
+<aside id="editor"><h1>World editor</h1><div class="meta">512 × 512 metres</div>
+<form id="controls">
+<label>Scene <select id="scene"><option value="pine">Woodland</option><option value="alpine">Alpine basin</option></select></label><fieldset><legend>Landscape</legend>
+<label>World seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="731"></label>
+<label for="height">Elevation <output id="height-value">108 m</output></label><input id="height" type="range" min="15" max="150" value="108">
+<label for="rough">Roughness <output id="rough-value">55%</output></label><input id="rough" type="range" min="0" max="100" value="55">
+</fieldset><fieldset><legend>Woodland</legend>
+<label>Tree count <input id="trees" type="number" min="0" max="5000" step="1" value="84"></label>
+<label for="tree-height">Tree height <output id="tree-height-value">9 m</output></label><input id="tree-height" type="range" min="2" max="18" value="9">
+<div id="forest-controls" hidden>
+<label>Stand <select id="stand"><option value="mixed">Mixed trees</option><option value="pine">Scots pine</option></select></label>
+<details><summary>Species in this stand</summary><ul id="species-list"></ul></details>
+<label>Foliage <select id="season"><option value="summer">Summer</option><option value="autumn">Autumn</option><option value="late">Late autumn</option></select></label><label for="needles">Needle tint <output id="needles-value">65%</output></label><input id="needles" type="range" min="0" max="100" value="65"><label>Windblown grass <input id="grass" type="checkbox" checked></label>
+<label for="grass-style">Painted grass <output id="grass-style-value">75%</output></label><input id="grass-style" type="range" min="0" max="100" value="75"><button id="fell" type="button" title="Tip a nearby tree in front of you">Fell tree ahead</button></div>
+<button id="regenerate" class="primary">↻ &nbsp; Regenerate world</button></fieldset>
+<fieldset><legend>Light &amp; air</legend>
+<div id="sky-controls" hidden><label for="sky-blue">Sky blue <output id="sky-blue-value">65%</output></label><input id="sky-blue" type="range" min="0" max="100" value="65"></div>
+<label for="sun">Sun direction <output id="sun-value">305°</output></label><input id="sun" type="range" min="0" max="360" value="305">
+<label for="fog">Distance fog <output id="fog-value">28%</output></label><input id="fog" type="range" min="0" max="100" value="28"></fieldset>
+<fieldset><legend>View</legend><label>Camera <select id="mode"><option value="flight">Free flight</option><option value="walk">First person</option></select></label>
+<label>Quality <select id="quality"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
+<details><summary>Render settings</summary><label for="scale">Resolution <output id="scale-value">100%</output></label><input id="scale" type="range" min="50" max="125" step="5" value="100">
+<label>Shadow map <select id="shadow"><option>512</option><option selected>1024</option><option>2048</option></select></label></details></fieldset></form></aside>
+<div id="guide"><b id="place">Alpine basin</b><span id="keys">Drag to look · WASD move · Q / E descend / climb</span></div>
+<footer aria-label="Performance telemetry"><span id="backend">Initializing</span><div>FPS <b id="fps">—</b></div><div>Frame <b id="frame">—</b></div><div>Triangles <b id="triangles">—</b></div><div>Calls <b id="calls">—</b></div><div>Trees <b id="count">—</b></div><div>Generation <b id="gen">—</b></div></footer>
+<div id="message" role="status">Opening landscape…</div><script type="module" src="/src/main.ts"></script></body></html>

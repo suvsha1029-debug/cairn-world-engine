@@ -1,0 +1,9 @@
+{
+  "public/vendor/babylon.js": "31cfb5d826acd1c705afcd8cc41ea893ae14f60834abc73e6dc0b443ed100659",
+  "types/babylon.d.ts": "8e37948dfb93e490f062cae9137a9862c65cebcd78b120d776750c4840a76c82",
+  "public/vendor/Babylon-LICENSE.md": "9362ea9ea17cb221a20cbbd63f404710834cc273d2a9a7b60314fd68ab702cd6",
+  "public/vendor/glslang.js": "c3a3c2a47284b16b60293fa08a5842fbe8689ac617edc857ab6cb8134a590db4",
+  "public/vendor/glslang.wasm": "d79453e0803ebcdf3753c6b1d8d51543b52fed96f7f0d4aec94acd847e225169",
+  "public/vendor/twgsl.js": "b4f1f66263b801210f955f74aa71f1939be647ce0fd80ea5befd12a78499d5ff",
+  "public/vendor/twgsl.wasm": "a434c2decdbb38caadf5f486d806384a1543554828c983c77922b2d92579914c"
+}

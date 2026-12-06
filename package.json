@@ -1,0 +1,17 @@
+{
+  "name": "cairn-world-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5176 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "wasm": "python scripts/build_wasm.py",
+    "vendor": "python scripts/vendor.py",
+    "build:pages": "tsc --noEmit && vite build --base=./ --outDir docs"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "vite": "6.3.5"
+  }
+}

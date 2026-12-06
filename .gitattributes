@@ -1,0 +1,6 @@
+public/vendor/* -text
+docs/vendor/* -text
+types/babylon.d.ts -text
+*.wasm binary
+*.png binary
+*.jpg binary
