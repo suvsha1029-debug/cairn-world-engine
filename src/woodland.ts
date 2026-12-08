@@ -27,7 +27,7 @@ export function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>
   const models=species.map((_,kind)=>createTreeModel(kind,scene));
   const batches:BABYLON.Mesh[]=[];
   // Spatial batches keep distant crowns cheaper while nearby trees retain their detail.
-  for(let region=0;region<17;region++)models.forEach((model,kind)=>{
+  for(let region=0;region<5;region++)models.forEach((model,kind)=>{
     batches.push(model.batch(species[kind]+' grove '+region));
   });
   const manual:Planting[]=[];
@@ -36,9 +36,9 @@ export function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>
   function updateDetail(eye:BABYLON.Vector3){
     if(Math.hypot(eye.x-lodX,eye.z-lodZ)<12)return;
     lodX=eye.x;lodZ=eye.z;
-    for(let region=0;region<16;region++){
-      const dx=Math.max(0,Math.abs(eye.x-(-192+(region%4)*128))-64);
-      const dz=Math.max(0,Math.abs(eye.z-(-192+Math.floor(region/4)*128))-64);
+    for(let region=0;region<4;region++){
+      const dx=Math.max(0,Math.abs(eye.x-(-128+(region%2)*256))-128);
+      const dz=Math.max(0,Math.abs(eye.z-(-128+Math.floor(region/2)*256))-128);
       const far=dx*dx+dz*dz>48*48;
       models.forEach((m,k)=>m.detail(batches[region*species.length+k],far));
     }
@@ -54,7 +54,7 @@ export function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>
       const j=i*16,matrix=model.trees.slice(j,j+16),x=matrix[12],z=matrix[14];
       const sample=stand==='pine'?0:randomAt(x,z,seed);
       const kind=labels?.[i] ?? (sample<.34?0:sample<.54?1:sample<.74?2:sample<.82?3:sample<.94?4:5);
-      const region=Math.floor((x+256)/128)+4*Math.floor((z+256)/128);
+      const region=(x>=0?1:0)+(z>=0?2:0);
       const target=buffers[region*species.length+kind];
       const heightScale=[1,.91,1.10,.80,1.04,.77][kind];
       matrix[5]*=heightScale;
@@ -85,7 +85,7 @@ export function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>
 
   function attachPlanting(entry:Planting){
     const {kind,x,z,height,yaw}=entry, y=ground(x,z);
-    const mesh=batches[16*species.length+kind];
+    const mesh=batches[4*species.length+kind];
     const transform=B.Matrix.Compose(new B.Vector3(height,height,height),
       B.Quaternion.RotationAxis(B.Axis.Y,yaw),new B.Vector3(x,y,z));
     const plant:Plant={kind,x,y,z,height,mesh,slot:0,matrix:new Float32Array(transform.asArray()),manual:true,fallen:false};
@@ -94,7 +94,7 @@ export function createWoodland(scene:BABYLON.Scene, ground:(x:number,z:number)=>
   }
   function uploadPlantings(kind:number){
     const group=plants.filter(p=>p.manual && p.kind===kind);
-    const mesh=batches[16*species.length+kind];
+    const mesh=batches[4*species.length+kind];
     mesh.setEnabled(group.length>0);
     if(group.length){
       const matrices=new Float32Array(group.length*16);
